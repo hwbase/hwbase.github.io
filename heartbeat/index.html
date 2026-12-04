@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>心跳听诊</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="心跳听诊">
+<meta name="theme-color" content="#14161a">
+<style>
+:root{color-scheme:dark;--bg:#14161a;--card:#1d2026;--ink:#eef0f3;--mute:#9aa0aa;--line:#2e323a;--acc:#ff5a6e;--fetal:#4fc3a1;--mat:#f2b84b;--warn:#ffcf66}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue","Liberation Sans",Arial,sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:560px;margin:auto;padding:calc(10px + env(safe-area-inset-top)) 12px calc(28px + env(safe-area-inset-bottom))}
+h1{font-size:20px;margin:4px 2px 10px;font-weight:700;letter-spacing:.02em}
+h1 small{font-weight:400;color:var(--mute);font-size:13px;margin-left:6px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-bottom:10px}
+.readout{display:flex;align-items:center;gap:14px}
+.bpm{font-size:64px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;min-width:2.3ch;text-align:right}
+.bpm.dim{color:var(--mute)}
+.unit{color:var(--mute);font-size:13px}
+.tag{display:inline-block;border-radius:999px;padding:3px 10px;font-size:14px;font-weight:600;margin-top:4px;background:var(--line);color:var(--mute)}
+.tag.fetal{background:color-mix(in srgb,var(--fetal) 22%,transparent);color:var(--fetal)}
+.tag.mat{background:color-mix(in srgb,var(--mat) 22%,transparent);color:var(--mat)}
+.q{margin-top:8px;font-size:13px;color:var(--mute)}
+.qbar{height:6px;border-radius:3px;background:var(--line);margin-top:3px;overflow:hidden}
+.qbar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+.cands{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cand{border-radius:10px;padding:6px 10px;background:#ffffff08;font-size:13px;color:var(--mute)}
+.cand b{display:block;font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums}
+.cand.fetal b{color:var(--fetal)}.cand.mat b{color:var(--mat)}
+canvas{display:block;width:100%;border-radius:10px;background:#0f1114}
+.lbl{font-size:12px;color:var(--mute);margin:8px 2px 4px;display:flex;justify-content:space-between}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:inherit;border:0;border-radius:12px;padding:12px 16px;background:var(--line);color:var(--ink);cursor:pointer}
+button.go{background:var(--acc);color:#fff;font-weight:700;flex:1;font-size:18px}
+button.go.stop{background:#3a3f49}
+.seg{display:flex;background:var(--line);border-radius:12px;padding:3px;flex:1}
+.seg button{flex:1;padding:8px 6px;border-radius:9px;background:transparent;color:var(--mute);font-size:14px}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600}
+select{font:inherit;font-size:14px;background:var(--line);color:var(--ink);border:0;border-radius:10px;padding:8px;width:100%}
+label.sw{display:flex;align-items:center;gap:8px;font-size:14px}
+input[type=range]{flex:1;accent-color:var(--acc)}
+.small{font-size:13px;color:var(--mute)}
+.warn{border-color:#5a4a20;background:#241f14}
+.warn b{color:var(--warn)}
+details{font-size:14px;color:#cfd3da}
+details summary{cursor:pointer;font-weight:600;color:var(--ink)}
+details li{margin:4px 0}
+.meter{position:relative;height:26px;border-radius:13px;background:var(--line);overflow:hidden;margin-top:6px}
+.meter i{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#3a6f63,var(--fetal));transition:width .2s}
+.meter b{position:absolute;top:0;bottom:0;width:3px;margin-left:-1px;background:#fff;opacity:.8;left:0}
+.hint{font-size:17px;font-weight:600;margin-top:8px;min-height:1.5em}
+#err{display:none;color:#ff8a8a;font-size:14px;margin-top:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>心跳听诊<small>iPhone 麦克风 · 实时分析</small></h1>
+
+<section class="card">
+  <div class="readout">
+    <div class="bpm dim" id="bpm">--</div>
+    <div>
+      <div class="unit">次/分</div>
+      <div class="tag" id="tag">未开始</div>
+      <div class="small" id="alt"></div>
+    </div>
+  </div>
+  <div class="q">节律清晰度（最近 8 秒） <span id="qtxt"></span><div class="qbar"><i id="qbar"></i></div></div>
+  <div class="cands">
+    <div class="cand mat">妈妈范围（50–105）<b id="cm">--</b></div>
+    <div class="cand fetal">胎心范围（105–210）<b id="cf">--</b></div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="lbl" style="margin-top:0"><span id="findLbl">找位置：胎心节律强度（最近 3 秒）</span><span id="findVal"></span></div>
+  <div class="meter"><i id="meter"></i><b id="best" title="最近 30 秒最强"></b></div>
+  <div class="hint" id="hint">点“开始监听”，然后慢慢移动手机</div>
+  <canvas id="findTrend" height="54" style="margin-top:6px"></canvas>
+  <div class="small">白线是最近 30 秒的最强位置。每个位置停 2–3 秒，看条变长还是变短。</div>
+</section>
+
+<section class="card">
+  <div class="row">
+    <button class="go" id="go">开始监听</button>
+  </div>
+  <div id="err"></div>
+  <div class="row" style="margin-top:10px">
+    <div class="seg" role="group" aria-label="滤波">
+      <button id="mFetal" aria-pressed="true">胎心 20–150 Hz</button>
+      <button id="mAdult" aria-pressed="false">成人 25–250 Hz</button>
+    </div>
+  </div>
+  <div class="row" style="margin-top:10px" id="micRow" hidden>
+    <select id="mic" aria-label="麦克风"></select>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <label class="sw"><input type="checkbox" id="mon"> 耳机监听</label>
+    <input type="range" id="vol" min="0" max="40" value="12" aria-label="监听音量">
+  </div>
+  <div class="small" style="margin-top:4px">只在戴耳机时打开，否则外放会啸叫。</div>
+</section>
+
+<section class="card">
+  <div class="lbl"><span>滤波后的声音（最近 5 秒）</span><span id="lvl"></span></div>
+  <canvas id="wave" height="120"></canvas>
+  <div class="lbl"><span>节律强度（自相关）：峰在哪，心率就在哪</span></div>
+  <canvas id="ac" height="130"></canvas>
+  <div class="lbl"><span>心率走势（最近 60 秒）</span></div>
+  <canvas id="trend" height="110"></canvas>
+</section>
+
+<section class="card">
+<details open>
+<summary>怎么用</summary>
+<ol>
+<li>找安静的地方，关掉风扇、电视。点“开始监听”并允许使用麦克风。</li>
+<li>把 iPhone <b>底部</b>（充电口旁边的麦克风孔）紧贴皮肤，压住不要动，手机别碰到衣服。说话、呼吸声、手指摩擦都会被听到。</li>
+<li>听胎心：一般孕 20 周以后才有机会。从肚脐下方、偏左或偏右开始，看上面“找位置”的强度条：每个位置停 2–3 秒，条变长就往那个方向继续，变短就退回去。找到最强的位置后按住不动，大数字要稳定 8 秒左右才会出现。孕晚期胎背一侧最好找。</li>
+<li>效果更好的办法：用一个普通听诊器的听头贴肚子，把听诊器的胶管（去掉耳件）套住手机底部的麦克风。</li>
+<li>只有节律在前后几秒里都稳定、并且重复出现时，才会显示心率；随机杂音、摩擦、碰撞不会给出数字，这时显示“--”。</li>
+<li>先用手指摸自己手腕的脉搏，对比屏幕上的数字。和你的脉搏一样的，是你自己的心跳或血管搏动，不是胎心。</li>
+<li>戴 AirPods 或有线耳机时，系统可能会改用耳机的麦克风：开始后在上面的下拉框里选“iPhone 麦克风”。</li>
+</ol>
+</details>
+</section>
+
+<section class="card warn">
+<p style="margin:0;font-size:14px"><b>这不是医疗设备。</b>结果只供好玩，不能判断宝宝是否安好。听不到不代表有问题，听到了也不能排除问题。感觉胎动减少、腹痛、出血或流液，请马上联系医生或去医院。</p>
+</section>
+<p class="small" style="text-align:center">声音只在本机处理，不上传、不保存。</p>
+</main>
+
+<script src="dsp.js"></script>
+<script>
+"use strict";
+const { ENV_HZ, WIN_S, MIN_BPM, MAX_BPM, SPLIT, P } = HB;
+const N = ENV_HZ * WIN_S;
+const $ = id => document.getElementById(id);
+
+let ctx, stream, src, filters = [], mon, comp, node, sink;
+let running = false, mode = "fetal";
+const env = new Float32Array(N), wmin = new Float32Array(ENV_HZ * 5), wmax = new Float32Array(ENV_HZ * 5);
+let envFill = 0;
+const tracker = new HB.Tracker();
+const trend = [];              // {t, bpm} shown values
+const find = [];               // {t, v} position meter history
+let lastAC = null, wakeLock = null, t0 = 0, level = 0;
+
+const WORKLET = `
+class Env extends AudioWorkletProcessor{
+  constructor(o){super();this.n=o.processorOptions.bin;this.c=0;this.s=0;this.mn=1;this.mx=-1;this.b=[];}
+  process(inp){const ch=inp[0]&&inp[0][0];if(ch){for(let i=0;i<ch.length;i++){const v=ch[i];this.s+=v*v;if(v<this.mn)this.mn=v;if(v>this.mx)this.mx=v;
+    if(++this.c>=this.n){this.b.push(this.s/this.n,this.mn,this.mx);this.c=0;this.s=0;this.mn=1;this.mx=-1;
+      if(this.b.length>=60){this.port.postMessage(Float32Array.from(this.b));this.b=[];}}}}return true;}
+}
+registerProcessor('env',Env);`;
+
+function push(arr, v) { arr.copyWithin(0, 1); arr[arr.length - 1] = v; }
+function onBlock(d) {
+  for (let i = 0; i + 2 < d.length; i += 3) {
+    push(env, d[i]); push(wmin, d[i + 1]); push(wmax, d[i + 2]);
+    if (envFill < N) envFill++;
+  }
+}
+const band = () => mode === "fetal" ? [20, 150] : [25, 250];
+const findRange = () => mode === "fetal" ? [105, 200] : [MIN_BPM, 120];
+
+function setFilter() {
+  $("findLbl").textContent = mode === "fetal" ? "找位置：胎心节律强度（最近 3 秒）" : "找位置：心跳节律强度（最近 3 秒）";
+  find.length = 0;
+  if (!ctx || !filters.length) return;
+  const [lo, hi] = band(), t = ctx.currentTime;
+  filters.forEach((f, i) => f.frequency.setValueAtTime(i < 2 ? lo : hi, t));
+}
+
+async function start(deviceId) {
+  $("err").style.display = "none";
+  try {
+    const audio = { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 };
+    if (deviceId) audio.deviceId = { exact: deviceId };
+    stream = await navigator.mediaDevices.getUserMedia({ audio });
+    if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+    await ctx.resume();
+    src = ctx.createMediaStreamSource(stream);
+    // 4th-order Butterworth band-pass (two biquads each side; WebAudio's Q is in dB here)
+    filters = ["highpass", "highpass", "lowpass", "lowpass"].map(type => { const f = ctx.createBiquadFilter(); f.type = type; f.Q.value = -3.0103; return f; });
+    setFilter();
+    filters.reduce((a, b) => a.connect(b), src);
+    const out = filters[3];
+    const bin = Math.round(ctx.sampleRate / ENV_HZ);
+    sink = ctx.createGain(); sink.gain.value = 0; sink.connect(ctx.destination);
+    if (!node) {
+      try {
+        const url = URL.createObjectURL(new Blob([WORKLET], { type: "application/javascript" }));
+        await ctx.audioWorklet.addModule(url);
+        node = new AudioWorkletNode(ctx, "env", { processorOptions: { bin } });
+        node.port.onmessage = e => onBlock(e.data);
+      } catch (e) {        // fallback for old browsers
+        node = ctx.createScriptProcessor(2048, 1, 1);
+        let c = 0, s = 0, mn = 1, mx = -1;
+        node.onaudioprocess = ev => {
+          const ch = ev.inputBuffer.getChannelData(0), o = [];
+          for (let i = 0; i < ch.length; i++) { const v = ch[i]; s += v * v; if (v < mn) mn = v; if (v > mx) mx = v;
+            if (++c >= bin) { o.push(s / bin, mn, mx); c = 0; s = 0; mn = 1; mx = -1; } }
+          onBlock(o);
+        };
+      }
+    }
+    out.connect(node); node.connect(sink);
+    comp = ctx.createDynamicsCompressor();
+    mon = ctx.createGain(); mon.gain.value = 0;
+    out.connect(mon); mon.connect(comp); comp.connect(ctx.destination);
+    setMonitor();
+    running = true; t0 = performance.now(); envFill = 0; env.fill(0); wmin.fill(0); wmax.fill(0);
+    trend.length = 0; find.length = 0; tracker.reset(); level = 0;
+    $("go").textContent = "停止"; $("go").classList.add("stop");
+    try { wakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {}
+    listMics(stream.getAudioTracks()[0]?.getSettings().deviceId);
+  } catch (e) {
+    showErr(e);
+  }
+}
+
+function stop() {
+  running = false;
+  stream?.getTracks().forEach(t => t.stop());
+  try { src?.disconnect(); filters[3]?.disconnect(); mon?.disconnect(); comp?.disconnect(); sink?.disconnect(); } catch (e) {}
+  wakeLock?.release?.(); wakeLock = null;
+  $("go").textContent = "开始监听"; $("go").classList.remove("stop");
+  setTag("", "已停止");
+  $("hint").textContent = "已停止";
+}
+
+function showErr(e) {
+  const el = $("err"); el.style.display = "block";
+  el.textContent = (e && e.name === "NotAllowedError")
+    ? "没有麦克风权限。请在 设置 › Safari › 麦克风 里允许，然后刷新页面再试。"
+    : "无法打开麦克风：" + (e && (e.message || e.name) || e);
+}
+
+async function listMics(current) {
+  try {
+    const devs = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput");
+    if (devs.length < 2) { $("micRow").hidden = true; return; }
+    const sel = $("mic"); sel.innerHTML = "";
+    devs.forEach((d, i) => { const o = document.createElement("option"); o.value = d.deviceId; o.textContent = "麦克风：" + (d.label || ("输入 " + (i + 1))); if (d.deviceId === current) o.selected = true; sel.appendChild(o); });
+    $("micRow").hidden = false;
+  } catch (e) {}
+}
+
+function setMonitor() {
+  if (!mon) return;
+  mon.gain.setTargetAtTime($("mon").checked ? +$("vol").value : 0, ctx.currentTime, 0.05);
+}
+
+/* ---------- rate (every 0.5 s, the step the thresholds were calibrated for) ---------- */
+function setTag(cls, text) { const t = $("tag"); t.className = "tag " + cls; t.textContent = text; }
+
+function updateRate() {
+  if (!running) return;
+  const secs = (performance.now() - t0) / 1000;
+  const res = envFill >= ENV_HZ * 4 ? HB.analyse(env.subarray(N - envFill)) : null;
+  lastAC = res;
+  const bpm = tracker.update(res);
+  if (bpm !== null) trend.push({ t: secs, bpm });
+  while (trend.length && trend[0].t < secs - 60) trend.shift();
+
+  const fmt = p => p && p.ok ? String(Math.round(p.bpm)) : "--";
+  $("cm").textContent = fmt(res && res.mat); $("cf").textContent = fmt(res && res.fet);
+  const q = res && res.top ? Math.min(1, res.top.score / 2.5) : 0;
+  $("qbar").style.width = Math.round(q * 100) + "%";
+  $("qtxt").textContent = !res ? "" : res.top && res.top.ok ? (res.top.score > 2 ? "好" : "一般") : "不够";
+
+  $("bpm").textContent = bpm === null ? "--" : Math.round(bpm);
+  $("bpm").classList.toggle("dim", bpm === null);
+  const alt = bpm !== null && res && res.top && res.top.ok && res.top.alt && Math.abs(res.top.bpm - bpm) < 0.1 * bpm ? Math.round(res.top.alt) : null;
+  $("alt").textContent = alt ? `也可能是 ${alt}（差一倍）` : "";
+  if (bpm !== null) {
+    if (bpm >= 110) setTag("fetal", "像胎心的速度");
+    else if (bpm >= SPLIT) setTag("", "介于两者之间");
+    else setTag("mat", "像妈妈的心跳/脉搏");
+  } else if (secs < WIN_S + 1) setTag("", "收集中…（约 8 秒）");
+  else if (res && res.artifact > P.artMax) setTag("", "杂音/摩擦太多，按稳别动");
+  else setTag("", "没找到可靠的节律");
+}
+
+/* ---------- position meter (every 0.25 s, 3 s window) ---------- */
+function updateFind() {
+  if (!running) return;
+  const secs = (performance.now() - t0) / 1000;
+  if (envFill < ENV_HZ * 2) { $("hint").textContent = "收集中…"; return; }
+  const [lo, hi] = findRange();
+  const s = HB.strength(env.subarray(N - Math.min(envFill, ENV_HZ * HB.QUICK_S)), lo, hi);
+  // calibrated offline: noise alone stays below ~0.2, a clear heartbeat gives 0.5-0.7
+  const v = Math.max(0, Math.min(1, (s - 0.18) / 0.45));
+  level = 0.7 * level + 0.3 * v;
+  find.push({ t: secs, v: level });
+  while (find.length && find[0].t < secs - 30) find.shift();
+  const best = Math.max(...find.map(f => f.v));
+  const ago = find.filter(f => f.t <= secs - 2 && f.t > secs - 3).map(f => f.v);
+  const prev = ago.length ? ago.reduce((a, b) => a + b) / ago.length : level;
+  $("meter").style.width = Math.round(level * 100) + "%";
+  $("best").style.left = Math.round(best * 100) + "%";
+  $("findVal").textContent = Math.round(level * 100);
+  let h;
+  if (level < 0.08) h = "这里听不到节律，慢慢换个位置";
+  else if (level > 0.45 && level >= 0.85 * best) h = "很好，就是这里，按住别动";
+  else if (level - prev > 0.1) h = "变强了，往这个方向继续";
+  else if (prev - level > 0.1) h = "变弱了，往回退一点";
+  else if (level < 0.25) h = "有一点，再慢慢找找";
+  else h = "不错，小范围微调试试";
+  $("hint").textContent = h;
+}
+
+/* ---------- drawing ---------- */
+function fit(c) {
+  const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = +(c.dataset.h || (c.dataset.h = c.getAttribute("height")));
+  if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); c.style.height = h + "px"; }
+  const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+  return [g, w, h];
+}
+const FONT = '11px -apple-system,"Liberation Sans",Arial,sans-serif';
+
+function drawWave() {
+  const [g, w, h] = fit($("wave"));
+  const M = wmin.length;
+  let peak = 1e-6; for (let i = 0; i < M; i++) peak = Math.max(peak, -wmin[i], wmax[i]);
+  const sc = (h / 2 - 4) / peak;
+  g.strokeStyle = "#ff5a6e"; g.lineWidth = 1; g.beginPath();
+  for (let px = 0; px < w; px++) {
+    const i0 = Math.floor(px / w * M), i1 = Math.max(i0 + 1, Math.floor((px + 1) / w * M));
+    let mn = 0, mx = 0; for (let i = i0; i < i1; i++) { mn = Math.min(mn, wmin[i]); mx = Math.max(mx, wmax[i]); }
+    g.moveTo(px + .5, h / 2 - mx * sc); g.lineTo(px + .5, h / 2 - mn * sc + 1);
+  }
+  g.stroke();
+  g.fillStyle = "#9aa0aa";
+  for (let s = 1; s < 5; s++) g.fillRect(w * s / 5, h - 4, 1, 4);
+  $("lvl").textContent = running ? `峰值 ${(20 * Math.log10(peak)).toFixed(0)} dBFS` : "";
+}
+
+const bx = (bpm, w) => 26 + (bpm - MIN_BPM) / (MAX_BPM - MIN_BPM) * (w - 34);
+function drawAC() {
+  const [g, w, h] = fit($("ac"));
+  const top = 6, bot = h - 18, y = v => bot - Math.max(0, Math.min(1, v)) * (bot - top);
+  g.fillStyle = "#f2b84b22"; g.fillRect(bx(60, w), top, bx(100, w) - bx(60, w), bot - top);
+  g.fillStyle = "#4fc3a122"; g.fillRect(bx(110, w), top, bx(160, w) - bx(110, w), bot - top);
+  g.fillStyle = "#9aa0aa"; g.font = FONT; g.textAlign = "left";
+  g.fillText("妈妈", bx(62, w), top + 11); g.fillText("胎心", bx(112, w), top + 11);
+  g.textAlign = "center";
+  for (const b of [60, 80, 100, 120, 140, 160, 180, 200]) { g.fillText(b, bx(b, w), h - 3); g.fillRect(bx(b, w), h - 16, 1, 3); }
+  g.strokeStyle = "#ffffff30"; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(26, y(P.rMin)); g.lineTo(w - 8, y(P.rMin)); g.stroke(); g.setLineDash([]);
+  const res = lastAC;
+  if (!res) return;
+  g.strokeStyle = "#eef0f3"; g.lineWidth = 1.5; g.beginPath();
+  let first = true;
+  for (let k = res.kMin; k <= res.kMax; k++) {
+    const b = 60 * ENV_HZ / k; if (b < MIN_BPM || b > MAX_BPM) continue;
+    const X = bx(b, w), Y = y(res.r[k]);
+    first ? g.moveTo(X, Y) : g.lineTo(X, Y); first = false;
+  }
+  g.stroke();
+  for (const c of [res.mat, res.fet]) if (c && c.ok) {
+    g.fillStyle = c.bpm >= SPLIT ? "#4fc3a1" : "#f2b84b"; g.beginPath(); g.arc(bx(c.bpm, w), y(c.r), 4.5, 0, 7); g.fill();
+  }
+}
+
+function drawTrend() {
+  const [g, w, h] = fit($("trend"));
+  const top = 4, bot = h - 18, lo = MIN_BPM, hi = MAX_BPM;
+  const yb = b => bot - (b - lo) / (hi - lo) * (bot - top);
+  g.fillStyle = "#f2b84b22"; g.fillRect(26, yb(100), w - 26, yb(60) - yb(100));
+  g.fillStyle = "#4fc3a122"; g.fillRect(26, yb(160), w - 26, yb(110) - yb(160));
+  g.fillStyle = "#9aa0aa"; g.font = FONT; g.textAlign = "right";
+  for (const b of [60, 100, 140, 180]) g.fillText(b, 22, yb(b) + 4);
+  g.textAlign = "center";
+  for (const s of [60, 40, 20, 0]) g.fillText(s ? `-${s} 秒` : "现在", 26 + (1 - s / 60) * (w - 40), h - 3);
+  const now = (performance.now() - t0) / 1000;
+  for (const p of trend) {
+    const X = 26 + (1 - (now - p.t) / 60) * (w - 40);
+    g.fillStyle = p.bpm >= SPLIT ? "#4fc3a1" : "#f2b84b";
+    g.beginPath(); g.arc(X, yb(Math.min(hi, Math.max(lo, p.bpm))), 2.2, 0, 7); g.fill();
+  }
+}
+
+function drawFind() {
+  const [g, w, h] = fit($("findTrend"));
+  const now = (performance.now() - t0) / 1000;
+  g.fillStyle = "#4fc3a1";
+  for (const f of find) {
+    const X = (1 - (now - f.t) / 30) * w, bh = Math.max(1, f.v * (h - 2));
+    g.fillRect(X - 1.5, h - bh, 3, bh);
+  }
+  g.fillStyle = "#9aa0aa"; g.font = FONT; g.textAlign = "left"; g.fillText("30 秒前", 2, 11);
+  g.textAlign = "right"; g.fillText("现在", w - 2, 11);
+}
+
+function frame() { drawWave(); drawAC(); drawTrend(); drawFind(); requestAnimationFrame(frame); }
+
+/* ---------- UI ---------- */
+$("go").onclick = () => running ? stop() : start();
+const setMode = m => { mode = m; $("mFetal").setAttribute("aria-pressed", m === "fetal"); $("mAdult").setAttribute("aria-pressed", m === "adult"); setFilter(); };
+$("mFetal").onclick = () => setMode("fetal");
+$("mAdult").onclick = () => setMode("adult");
+$("mon").onchange = setMonitor; $("vol").oninput = setMonitor;
+$("mic").onchange = async () => { const id = $("mic").value; stop(); await start(id); };
+document.addEventListener("visibilitychange", async () => {
+  if (document.visibilityState === "visible" && running) { try { await ctx.resume(); wakeLock = await navigator.wakeLock?.request("screen"); } catch (e) {} }
+});
+if (!navigator.mediaDevices?.getUserMedia) showErr(new Error("这个浏览器不支持麦克风（需要 HTTPS 和较新的 Safari / Chrome）"));
+setInterval(updateRate, 500);
+setInterval(updateFind, 250);
+requestAnimationFrame(frame);
+
+</script>
+</body>
+</html>

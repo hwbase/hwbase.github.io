@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>EZRide arrivals</title>
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="EZRide">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ffd400">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f2ea,#111214);--card:light-dark(#fff,#1b1c20);--ink:light-dark(#17181b,#f1f0ea);--mute:light-dark(#5d5f66,#9d9fa6);--line:light-dark(#e2dfd3,#2c2d33);--y:#ffd400;--yink:#17181b}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip}
+header{background:var(--y);color:var(--yink);padding:10px 12px 0}
+.tabs{display:flex;gap:6px;max-width:760px;margin:auto}
+.tab{flex:1;min-height:52px;border:0;border-radius:12px 12px 0 0;background:transparent;color:var(--yink);font:700 17px/1.15 "Barlow Semi Condensed",sans-serif;cursor:pointer;padding:6px 8px;text-wrap:balance}
+.tab[aria-selected=true]{background:var(--bg);color:var(--ink)}
+.tab:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid #2f6fdf;outline-offset:2px}
+main{max-width:760px;margin:auto;padding:12px 12px 30px}
+.mapw{position:relative}
+.st{position:absolute;top:8px;left:8px;z-index:500;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:2px 9px;color:var(--mute);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:#1a7f37}.dot.stale{background:#e0a100}
+#map{height:min(46vh,440px);border-radius:14px;border:1px solid var(--line);z-index:0;background:var(--card)}
+.bw{position:relative;width:0;height:0}
+.dotb{position:absolute;left:-15px;top:-15px;width:30px;height:30px;border-radius:50%;background:var(--c);border:2px solid #fff;color:#fff;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 5px #0007}
+.bi{width:17px;height:17px}
+.hd{position:absolute;left:-11px;top:-11px;width:22px;height:22px;transform-origin:50% 50%}
+.hd .ar{position:absolute;left:3px;top:-17px;width:16px;height:16px;color:var(--c);filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff)}
+.lab{position:absolute;left:19px;top:-13px;white-space:nowrap;background:var(--c);color:#fff;border:2px solid #fff;border-radius:12px;padding:1px 8px;font:700 13px/1.3 Barlow,sans-serif;box-shadow:0 1px 4px #0006}
+.lab small{font-weight:500;font-size:12px;opacity:.9}
+.glide .bm{transition:transform 1.2s linear}
+@media(prefers-reduced-motion:reduce){.glide .bm{transition:none}}
+.list{margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(104px,1fr));gap:8px}
+.row{display:grid;gap:2px;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:9px 10px;color:var(--ink);font:inherit;cursor:pointer;min-height:44px}
+.row:active{transform:scale(.98)}
+.min{font:700 30px/1 "Barlow Semi Condensed",sans-serif;white-space:nowrap;display:flex;align-items:baseline;gap:2px}.min small{font-size:15px;margin-left:2px}
+.min::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--c);margin-right:5px;align-self:center;flex:none}
+.now{color:inherit}
+.pax{font:500 15px Barlow,sans-serif;white-space:nowrap}.pax b{font-weight:700;font-size:17px}
+.bus{color:var(--mute);font-size:13px}
+.bw.old .dotb{opacity:.6}
+.bw.dim .dotb{opacity:.45;transform:scale(.8)}.bw.dim .lab{display:none}.bw.dim .hd{opacity:.4}
+.row.dim{opacity:.5}.row.on{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.bm{cursor:pointer}
+.empty{grid-column:1/-1;padding:14px;color:var(--mute);background:var(--card);border:1px solid var(--line);border-radius:12px}
+.err{color:#b3261e;margin:0 2px 8px}.err:empty{display:none}
+.foot{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--mute);font-size:13px;margin-top:12px}
+.foot select{flex:1;max-width:240px}
+.foot select,.foot button{min-height:40px;padding:0 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font:500 14px Barlow,sans-serif}
+</style>
+</head>
+<body>
+<header><div class="tabs" id="tabs" role="tablist"></div></header>
+<main>
+<div id="err" class="err"></div>
+<div class="mapw"><div id="map" aria-label="Map of buses coming to this stop"></div><span class="st"><span class="dot" id="dot"></span><span id="st">Loading…</span></span></div>
+<div class="list" id="list"></div>
+<div class="foot">
+<button id="ref" type="button">Refresh</button>
+<select id="add" aria-label="Add a favorite stop"><option value="">+ Add favorite</option></select>
+<button id="rm" type="button">Remove tab</button>
+</div>
+<p class="foot">Live data from the EZRide tracker. Times count down live. Updates every 15 s. Tap a bus to focus it; tap it again to see all buses.</p>
+</main>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+{
+const BUS='<svg class="bi" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M5 3h14a2 2 0 0 1 2 2v11a2 2 0 0 1-1 1.7V20a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H7v1a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-2.3A2 2 0 0 1 3 16V5a2 2 0 0 1 2-2zm0 3v5h14V6zm2 8.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm10 0a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/></svg>';
+const ARW='<svg class="ar" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2 20 20 12 15.5 4 20z"/></svg>';
+const SYS='5019',API='https://passio3.com/www/mapGetData.php',CK='ezr-geo-v3',MPM=250;
+// Route shapes, built offline from Passio's lines plus road routing (OSRM) for the parts Passio
+// leaves out, then rounded at corners. p: points; at: index of each stop on p.
+const RP={"67265":{"p":[[42.36654,-71.06421],[42.36686,-71.06457],[42.36718,-71.06494],[42.3675,-71.06531],[42.36762,-71.06557],[42.36769,-71.0659],[42.36769,-71.06617],[42.36763,-71.06643],[42.3674,-71.067],[42.36717,-71.06757],[42.3669,-71.06811],[42.36688,-71.06833],[42.36691,-71.06851],[42.3672,-71.06907],[42.36748,-71.06963],[42.36765,-71.07005],[42.36788,-71.0705],[42.36811,-71.07095],[42.36834,-71.0714],[42.36857,-71.07185],[42.3688,-71.0723],[42.36912,-71.07201],[42.36943,-71.07172],[42.36974,-71.07143],[42.37006,-71.07114],[42.37037,-71.07085],[42.37043,-71.07086],[42.37067,-71.07132],[42.37077,-71.07161],[42.37088,-71.07211],[42.37098,-71.07261],[42.37109,-71.07311],[42.37119,-71.0736],[42.3713,-71.0741],[42.37141,-71.0746],[42.37151,-71.0751],[42.37175,-71.0755],[42.372,-71.07591],[42.37169,-71.0762],[42.37138,-71.07649],[42.37075,-71.07689],[42.37038,-71.07698],[42.37001,-71.07706],[42.36964,-71.07715],[42.36927,-71.07724],[42.3689,-71.07733],[42.36853,-71.07741],[42.36816,-71.0775],[42.36779,-71.07759],[42.36742,-71.07768],[42.36705,-71.07776],[42.36668,-71.07785],[42.36631,-71.07794],[42.36594,-71.07803],[42.36558,-71.07811],[42.36521,-71.0782],[42.36527,-71.07871],[42.36533,-71.07921],[42.3654,-71.07972],[42.36546,-71.08022],[42.36552,-71.08073],[42.36559,-71.08123],[42.36565,-71.08174],[42.36571,-71.08224],[42.36578,-71.08275],[42.36584,-71.08325],[42.3659,-71.08376],[42.36597,-71.08426],[42.36603,-71.08477],[42.3661,-71.08527],[42.36616,-71.08578],[42.36619,-71.08634],[42.36626,-71.08682],[42.36634,-71.08729],[42.36642,-71.08777],[42.36639,-71.08832],[42.36624,-71.08874],[42.36592,-71.08907],[42.36569,-71.08917],[42.36524,-71.08929],[42.36479,-71.0894],[42.36467,-71.08919],[42.36443,-71.08863],[42.3642,-71.08806],[42.36396,-71.08749],[42.36356,-71.08784],[42.3631,-71.08814],[42.36259,-71.08821],[42.36264,-71.08844],[42.36271,-71.08917],[42.36275,-71.08971],[42.36272,-71.08992],[42.36254,-71.0901],[42.36223,-71.09069],[42.36192,-71.09127],[42.36171,-71.09172],[42.36149,-71.09216],[42.36127,-71.09261],[42.36105,-71.09306],[42.36083,-71.0935],[42.36061,-71.09395],[42.36039,-71.0944],[42.36017,-71.09484],[42.36019,-71.09495],[42.36042,-71.09533],[42.36065,-71.09572],[42.36088,-71.0961],[42.36111,-71.09648],[42.36134,-71.09686],[42.36157,-71.09725],[42.36179,-71.09763],[42.36165,-71.09777],[42.36146,-71.0982],[42.36127,-71.09863],[42.36107,-71.09907],[42.36088,-71.0995],[42.36069,-71.09994],[42.3605,-71.10037],[42.3603,-71.10081],[42.36011,-71.10124],[42.35992,-71.10167],[42.35993,-71.10175],[42.36033,-71.10244],[42.36033,-71.1025],[42.36006,-71.10284],[42.35978,-71.10317],[42.3595,-71.10351],[42.35922,-71.10385],[42.35894,-71.10419],[42.35867,-71.10453],[42.35839,-71.10487],[42.35864,-71.10529],[42.35889,-71.10571],[42.35914,-71.10613],[42.35944,-71.10582],[42.35974,-71.10551],[42.36004,-71.1052],[42.36033,-71.10489],[42.36063,-71.10458],[42.36093,-71.10427],[42.36123,-71.10395],[42.36098,-71.10353],[42.36073,-71.10311],[42.36048,-71.10268],[42.36024,-71.10226],[42.35999,-71.10184],[42.35974,-71.10141],[42.35949,-71.10099],[42.35924,-71.10056],[42.359,-71.10014],[42.3592,-71.09968],[42.3594,-71.09923],[42.3596,-71.09877],[42.3598,-71.09832],[42.36,-71.09786],[42.3602,-71.09741],[42.36041,-71.09695],[42.36061,-71.0965],[42.36081,-71.09604],[42.36078,-71.09591],[42.36048,-71.09543],[42.36019,-71.09495],[42.36018,-71.09482],[42.3604,-71.09439],[42.36061,-71.09395],[42.36083,-71.09351],[42.36104,-71.09307],[42.36126,-71.09263],[42.36147,-71.09219],[42.36169,-71.09175],[42.36191,-71.09131],[42.36213,-71.09089],[42.36235,-71.09047],[42.36258,-71.09005],[42.36278,-71.08988],[42.36292,-71.08984],[42.36333,-71.08973],[42.36373,-71.08963],[42.36414,-71.08952],[42.36455,-71.08942],[42.36496,-71.08936],[42.36541,-71.08923],[42.36586,-71.0891],[42.36605,-71.08895],[42.36616,-71.08877],[42.36628,-71.08847],[42.36642,-71.08791],[42.36638,-71.08734],[42.36627,-71.08692],[42.36617,-71.08619],[42.36608,-71.08589],[42.36601,-71.08538],[42.36595,-71.08487],[42.36588,-71.08436],[42.36582,-71.08385],[42.36575,-71.08333],[42.36569,-71.08282],[42.36562,-71.08231],[42.36556,-71.0818],[42.36549,-71.08129],[42.36542,-71.08077],[42.36536,-71.08026],[42.36529,-71.07975],[42.36523,-71.07924],[42.36516,-71.07873],[42.3651,-71.07821],[42.36547,-71.07813],[42.36585,-71.07804],[42.36623,-71.07795],[42.3666,-71.07786],[42.36698,-71.07777],[42.36736,-71.07768],[42.36773,-71.0776],[42.36811,-71.07751],[42.36849,-71.07742],[42.36887,-71.07733],[42.36924,-71.07724],[42.36962,-71.07715],[42.37,-71.07707],[42.37037,-71.07698],[42.37075,-71.07689],[42.37138,-71.07649],[42.37169,-71.0762],[42.37199,-71.0759],[42.37175,-71.0755],[42.37151,-71.0751],[42.37141,-71.0746],[42.3713,-71.0741],[42.37119,-71.0736],[42.37109,-71.0731],[42.37098,-71.0726],[42.37087,-71.0721],[42.37077,-71.0716],[42.37067,-71.07132],[42.37041,-71.07083],[42.37004,-71.07117],[42.36967,-71.07152],[42.3693,-71.07187],[42.36893,-71.07221],[42.3688,-71.07229],[42.36858,-71.07187],[42.36836,-71.07146],[42.36815,-71.07104],[42.36793,-71.07062],[42.36771,-71.07021],[42.36749,-71.06979],[42.36727,-71.06937],[42.36705,-71.06895],[42.36683,-71.06854],[42.3665,-71.068],[42.36638,-71.06759],[42.36626,-71.0674],[42.36614,-71.06684],[42.36602,-71.06627],[42.3659,-71.06571],[42.36564,-71.06488],[42.36559,-71.06475],[42.36518,-71.06433],[42.3653,-71.06413],[42.36601,-71.06404],[42.36621,-71.06405],[42.36658,-71.06424]],"at":{"170099":0,"207925":24,"181459":31,"207672":38,"207927":44,"170086":59,"170102":71,"170087":79,"170091":86,"207928":101,"170097":106,"170092":112,"170093":116,"207929":121,"170089":130,"170088":133,"170100":145,"170101":149,"170084":154,"196977":164,"186598":176,"181455":190,"181456":200,"194606":216,"170094":222,"207926":229,"170098":237}},"67266":{"p":[[42.36654,-71.06421],[42.36686,-71.06457],[42.36718,-71.06494],[42.3675,-71.06531],[42.36762,-71.06557],[42.36769,-71.0659],[42.36769,-71.06617],[42.36763,-71.06643],[42.3674,-71.067],[42.36717,-71.06757],[42.3669,-71.06811],[42.36688,-71.06833],[42.36691,-71.06851],[42.3672,-71.06907],[42.36748,-71.06963],[42.36765,-71.07005],[42.36788,-71.0705],[42.36811,-71.07095],[42.36834,-71.0714],[42.36857,-71.07185],[42.3688,-71.0723],[42.36912,-71.07201],[42.36943,-71.07172],[42.36974,-71.07143],[42.37006,-71.07114],[42.37037,-71.07085],[42.37043,-71.07086],[42.37067,-71.07132],[42.37077,-71.07161],[42.37088,-71.07211],[42.37098,-71.07261],[42.37109,-71.07311],[42.37119,-71.0736],[42.3713,-71.0741],[42.37141,-71.0746],[42.37151,-71.0751],[42.37175,-71.0755],[42.372,-71.07591],[42.37169,-71.0762],[42.37138,-71.07649],[42.37075,-71.07689],[42.37038,-71.07698],[42.37001,-71.07706],[42.36964,-71.07715],[42.36927,-71.07724],[42.3689,-71.07733],[42.36853,-71.07741],[42.36816,-71.0775],[42.36779,-71.07759],[42.36742,-71.07768],[42.36705,-71.07776],[42.36668,-71.07785],[42.36631,-71.07794],[42.36594,-71.07803],[42.36558,-71.07811],[42.36521,-71.0782],[42.36527,-71.07871],[42.36533,-71.07921],[42.3654,-71.07972],[42.36546,-71.08022],[42.36552,-71.08073],[42.36559,-71.08123],[42.36565,-71.08174],[42.36571,-71.08224],[42.36578,-71.08275],[42.36584,-71.08325],[42.3659,-71.08376],[42.36597,-71.08426],[42.36603,-71.08477],[42.3661,-71.08527],[42.36616,-71.08578],[42.36619,-71.08634],[42.36627,-71.08683],[42.36634,-71.08733],[42.36642,-71.08783],[42.3664,-71.08823],[42.36631,-71.08858],[42.3662,-71.08879],[42.36594,-71.08905],[42.36571,-71.08917],[42.36525,-71.08928],[42.36479,-71.0894],[42.36467,-71.08919],[42.36443,-71.08862],[42.3642,-71.08806],[42.36396,-71.08749],[42.36356,-71.08784],[42.36309,-71.08815],[42.36272,-71.08819],[42.36235,-71.08823],[42.36197,-71.08827],[42.3616,-71.08832],[42.36123,-71.08836],[42.36081,-71.08812],[42.36039,-71.08788],[42.35997,-71.08764],[42.3599,-71.08752],[42.35928,-71.08713],[42.35927,-71.087],[42.35897,-71.08684],[42.35895,-71.08686],[42.35879,-71.08733],[42.35863,-71.0878],[42.35847,-71.08827],[42.35832,-71.08874],[42.35816,-71.08921],[42.358,-71.08968],[42.35784,-71.09015],[42.35768,-71.09061],[42.35752,-71.09108],[42.35736,-71.09155],[42.3572,-71.09202],[42.35705,-71.09249],[42.35717,-71.0926],[42.35749,-71.09269],[42.35784,-71.09291],[42.35826,-71.09312],[42.35869,-71.09333],[42.35931,-71.09379],[42.35959,-71.09409],[42.35994,-71.09455],[42.36023,-71.09503],[42.36052,-71.09551],[42.36081,-71.09599],[42.3606,-71.09649],[42.36039,-71.09698],[42.36018,-71.09748],[42.35996,-71.09797],[42.35992,-71.09816],[42.35983,-71.09826],[42.35962,-71.09873],[42.35941,-71.09919],[42.35921,-71.09966],[42.359,-71.10012],[42.35922,-71.10051],[42.35944,-71.1009],[42.35967,-71.1013],[42.35989,-71.10169],[42.36012,-71.10208],[42.36034,-71.10247],[42.36006,-71.10281],[42.35978,-71.10315],[42.3595,-71.1035],[42.35923,-71.10384],[42.35895,-71.10418],[42.35867,-71.10453],[42.35839,-71.10487],[42.35864,-71.10529],[42.35889,-71.10571],[42.35914,-71.10613],[42.35944,-71.10582],[42.35974,-71.10551],[42.36004,-71.1052],[42.36033,-71.10489],[42.36063,-71.10458],[42.36093,-71.10427],[42.36123,-71.10396],[42.36096,-71.10351],[42.3607,-71.10305],[42.36044,-71.1026],[42.36017,-71.10215],[42.35991,-71.10169],[42.36015,-71.10115],[42.36039,-71.10061],[42.36064,-71.10007],[42.3604,-71.10061],[42.36016,-71.10114],[42.35992,-71.10167],[42.35999,-71.10185],[42.35991,-71.10168],[42.36011,-71.10124],[42.3603,-71.10081],[42.36049,-71.10037],[42.36069,-71.09994],[42.36088,-71.0995],[42.36107,-71.09907],[42.36127,-71.09863],[42.36146,-71.0982],[42.36165,-71.09777],[42.36178,-71.09763],[42.36149,-71.09713],[42.36119,-71.09662],[42.36089,-71.09612],[42.36085,-71.09597],[42.36107,-71.09547],[42.3613,-71.09496],[42.36153,-71.09445],[42.36176,-71.09397],[42.36199,-71.0935],[42.36222,-71.09302],[42.36245,-71.09254],[42.36268,-71.09207],[42.36285,-71.09198],[42.36281,-71.0914],[42.36277,-71.09082],[42.36272,-71.09024],[42.36273,-71.08994],[42.36283,-71.08986],[42.36348,-71.08968],[42.36385,-71.0896],[42.36422,-71.08952],[42.36458,-71.08944],[42.36495,-71.08936],[42.3654,-71.08923],[42.36586,-71.0891],[42.36604,-71.08895],[42.36616,-71.08878],[42.36628,-71.08847],[42.36642,-71.08791],[42.36638,-71.08734],[42.36627,-71.08692],[42.36617,-71.08619],[42.36608,-71.08589],[42.36601,-71.08538],[42.36595,-71.08487],[42.36588,-71.08436],[42.36582,-71.08385],[42.36575,-71.08333],[42.36569,-71.08282],[42.36562,-71.08231],[42.36556,-71.0818],[42.36549,-71.08129],[42.36542,-71.08077],[42.36536,-71.08026],[42.36529,-71.07975],[42.36523,-71.07924],[42.36516,-71.07873],[42.3651,-71.07821],[42.36547,-71.07813],[42.36585,-71.07804],[42.36623,-71.07795],[42.3666,-71.07786],[42.36698,-71.07777],[42.36736,-71.07768],[42.36773,-71.0776],[42.36811,-71.07751],[42.36849,-71.07742],[42.36887,-71.07733],[42.36924,-71.07724],[42.36962,-71.07715],[42.37,-71.07707],[42.37037,-71.07698],[42.37075,-71.07689],[42.37138,-71.07649],[42.37169,-71.0762],[42.37199,-71.0759],[42.37175,-71.0755],[42.37151,-71.0751],[42.37141,-71.0746],[42.3713,-71.0741],[42.37119,-71.0736],[42.37109,-71.0731],[42.37098,-71.0726],[42.37087,-71.0721],[42.37077,-71.0716],[42.37067,-71.07132],[42.37041,-71.07083],[42.37004,-71.07117],[42.36967,-71.07152],[42.3693,-71.07187],[42.36893,-71.07221],[42.3688,-71.07229],[42.36858,-71.07187],[42.36836,-71.07146],[42.36815,-71.07104],[42.36793,-71.07062],[42.36771,-71.07021],[42.36749,-71.06979],[42.36727,-71.06937],[42.36705,-71.06895],[42.36683,-71.06854],[42.3665,-71.068],[42.36638,-71.06759],[42.36626,-71.0674],[42.36614,-71.06684],[42.36602,-71.06627],[42.3659,-71.06571],[42.36564,-71.06488],[42.36559,-71.06475],[42.36518,-71.06433],[42.3653,-71.06413],[42.36601,-71.06404],[42.36621,-71.06405],[42.36658,-71.06424]],"at":{"170099":0,"207925":24,"181459":31,"207672":38,"207927":44,"170086":59,"170102":71,"170087":80,"170091":87,"170085":95,"170096":118,"208194":128,"208193":134,"207929":138,"170089":146,"170088":149,"207930":164,"170100":168,"207931":178,"193719":186,"170095":191,"186598":198,"181455":212,"181456":222,"194606":238,"170094":244,"207926":251,"170098":259}},"67572":{"p":[[42.37107,-71.07304],[42.37118,-71.07356],[42.37129,-71.07408],[42.3714,-71.07459],[42.37152,-71.07511],[42.37176,-71.0755],[42.372,-71.0759],[42.3717,-71.07619],[42.3714,-71.07648],[42.37082,-71.07686],[42.37051,-71.07696],[42.37013,-71.07705],[42.36975,-71.07714],[42.36938,-71.07723],[42.369,-71.07731],[42.36862,-71.0774],[42.36824,-71.07749],[42.36786,-71.07758],[42.36748,-71.07767],[42.3671,-71.07776],[42.36672,-71.07785],[42.36634,-71.07793],[42.36596,-71.07802],[42.36558,-71.07811],[42.36521,-71.0782],[42.36527,-71.07871],[42.36533,-71.07921],[42.3654,-71.07972],[42.36546,-71.08022],[42.36552,-71.08073],[42.36559,-71.08123],[42.36565,-71.08174],[42.36571,-71.08224],[42.36578,-71.08275],[42.36584,-71.08325],[42.3659,-71.08376],[42.36597,-71.08426],[42.36603,-71.08477],[42.3661,-71.08527],[42.36616,-71.08578],[42.36619,-71.0864],[42.36629,-71.08694],[42.3664,-71.08749],[42.36644,-71.08792],[42.36641,-71.08818],[42.36625,-71.08871],[42.36593,-71.08906],[42.36568,-71.08917],[42.36524,-71.08929],[42.36479,-71.0894],[42.36467,-71.08919],[42.36443,-71.08863],[42.3642,-71.08806],[42.36397,-71.0875],[42.36355,-71.08786]],"at":{"181459":0,"207672":7,"207927":13,"170086":28,"170102":40,"170091":54}},"67573":{"p":[[42.36317,-71.08812],[42.36259,-71.08821],[42.36265,-71.08849],[42.3627,-71.08919],[42.36276,-71.0899],[42.36323,-71.08976],[42.3637,-71.08963],[42.3641,-71.08953],[42.36451,-71.08944],[42.36491,-71.08935],[42.36532,-71.08926],[42.36572,-71.08916],[42.36594,-71.08905],[42.36614,-71.08882],[42.3663,-71.08841],[42.36642,-71.08788],[42.36642,-71.08772],[42.36637,-71.08729],[42.36625,-71.08686],[42.36617,-71.08619],[42.36608,-71.0859],[42.36602,-71.08542],[42.36596,-71.08494],[42.3659,-71.08446],[42.36584,-71.08398],[42.36577,-71.0835],[42.36571,-71.08302],[42.36565,-71.08254],[42.36559,-71.08206],[42.36553,-71.08158],[42.36547,-71.0811],[42.3654,-71.08062],[42.36534,-71.08014],[42.36528,-71.07966],[42.36522,-71.07917],[42.36516,-71.07869],[42.3651,-71.07821],[42.36546,-71.07813],[42.36581,-71.07805],[42.36617,-71.07796],[42.36653,-71.07788],[42.36689,-71.0778],[42.36725,-71.07772],[42.36761,-71.07763],[42.36797,-71.07755],[42.36833,-71.07747],[42.36869,-71.07738],[42.36905,-71.0773],[42.36941,-71.07722],[42.36977,-71.07713],[42.37013,-71.07705],[42.37049,-71.07697],[42.3708,-71.07687],[42.3714,-71.07648],[42.3717,-71.07618],[42.37199,-71.07589],[42.37176,-71.0755],[42.37152,-71.07511],[42.3714,-71.07459],[42.37129,-71.07407],[42.37118,-71.07355],[42.37106,-71.07303]],"at":{"170091":0,"186598":5,"170087":10,"181455":20,"181456":31,"194606":48,"170094":54,"181459":61}}};
+const PAL=['#7b2cbf','#0b7a75','#d9480f','#1c64f2'];
+const DEF=['181456','170099'];
+const SHORT={'181456':'Binney/Second','170099':'North Station'};
+const TRIP={'181456':'Binney/Second\u00a0→ North Station','170099':'North Station\u00a0→ Cambridge'};
+const DIR={'181456':'To North Station','170099':'To Cambridge (outbound)','170091':'To Cambridgeport','186598':'To North Station','170087':'To North Station'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// every request: 8 s timeout, one quick retry
+async function getJSON(url,opt={},ms=8000){
+  for(let k=0;;k++){const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),ms);
+    try{const r=await fetch(url,{...opt,cache:'no-store',signal:ac.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json()}
+    catch(e){if(k>=1)throw e;await new Promise(r=>setTimeout(r,700))}finally{clearTimeout(tm)}}}
+const post=q=>getJSON(API+q,{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:'json='+encodeURIComponent(JSON.stringify({s0:SYS,sA:1}))});
+const fmt=t=>new Date(t*1000).toLocaleTimeString('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'2-digit'});
+const hex=c=>/^#[0-9a-f]{6}$/i.test(c)?c:'#666';
+// metres between [lat,lng] points (flat approximation, fine at city scale)
+const dm=(a,b)=>Math.hypot((a[0]-b[0])*111e3,(a[1]-b[1])*82e3);
+let favs,cur,geo={names:{'181456':'Binney/Second St. IB','170099':'North Station'},coords:{'181456':[42.36537,-71.08497],'170099':[42.366541,-71.0625]},routes:{},paths:{}};
+let lineLay,map,routeLay,stopLay,busLay,marks={},drawnRoutes='',last=0,timer,fitFor=null;
+try{favs=JSON.parse(localStorage.getItem('ezr-favs'));cur=localStorage.getItem('ezr-cur');const g=JSON.parse(localStorage.getItem(CK));if(g&&g.paths)geo=g}catch(e){}
+if(!Array.isArray(favs)||!favs.length)favs=DEF.slice();
+if(!favs.includes(cur))cur=favs[0];
+const save=()=>{try{localStorage.setItem('ezr-favs',JSON.stringify(favs));localStorage.setItem('ezr-cur',cur)}catch(e){}};
+const label=id=>SHORT[id]||(geo.names[id]||id).replace(/\s+(IB|OB)$/,'');
+function tabs(){
+  const N=geo.names;
+  $('tabs').innerHTML=favs.map(id=>`<button class="tab" role="tab" type="button" aria-selected="${id===cur}" data-id="${esc(id)}">${esc(TRIP[id]||label(id)+(/ IB$/.test(N[id]||'')?' → North Station':''))}</button>`).join('');
+  const o=Object.keys(N).filter(i=>!favs.includes(i)).sort((a,b)=>N[a].localeCompare(N[b]));
+  $('add').innerHTML='<option value="">+ Add favorite</option>'+o.map(i=>`<option value="${esc(i)}">${esc(N[i])}</option>`).join('');
+  $('rm').hidden=favs.length<2;
+}
+function pick(id){if(id===cur)return;cur=id;save();tabs();$('list').innerHTML='';fitFor=null;focus=null;seen.clear();drawnRoutes='';load()}
+$('tabs').addEventListener('click',e=>{const b=e.target.closest('.tab');if(b)pick(b.dataset.id)});
+$('add').addEventListener('change',e=>{const v=e.target.value;if(v){favs.push(v);pick(v)}});
+$('rm').addEventListener('click',()=>{favs=favs.filter(x=>x!==cur);const n=favs[0];cur=null;pick(n)});
+$('ref').addEventListener('click',()=>load());
+$('list').addEventListener('click',e=>{const r=e.target.closest('.row');if(r)toggle(r.dataset.bus)});
+
+// Passio's drawn line for a route can be incomplete (the evening route only has its inbound half).
+// Rebuild each route as its ordered stop list, joining each pair of stops with the piece of any
+// published line that runs between them in the right order, or a straight hop if none does.
+function buildPaths(d){
+  const lines=Object.values(d.routePoints||{}).flatMap(g=>(g||[]).map(s=>(s||[]).map(q=>[+q.lat,+q.lng]))).filter(l=>l.length>1);
+  const near=(l,p)=>{let bi=-1,bd=1e9;for(let i=0;i<l.length;i++){const x=dm(l[i],p);if(x<bd){bd=x;bi=i}}return [bi,bd]};
+  const paths={},stopAt={};
+  for(const [rid,v] of Object.entries(d.routes||{})){
+    const ids=v.slice(2).filter(Array.isArray).sort((a,b)=>+a[0]-+b[0]).map(x=>String(x[1])).filter(i=>geo.coords[i]);
+    const seq=ids.map(i=>geo.coords[i]),out=[],at={};
+    for(let k=0;k+1<seq.length;k++){
+      if(!(ids[k] in at))at[ids[k]]=Math.max(0,out.length-1);
+      const A=seq[k],B=seq[k+1],str=dm(A,B);let best=null;
+      for(const l of lines){const [i,da]=near(l,A),[j,db]=near(l,B);
+        if(da<70&&db<70&&j>i){let len=0;for(let t=i;t<j;t++)len+=dm(l[t],l[t+1]);
+          if(len<str*3+300&&(!best||len<best.len))best={len,pts:l.slice(i,j+1)}}}
+      const piece=best?best.pts:[A,B];
+      out.push(...(out.length?piece.slice(1):piece));
+    }
+    if(out.length>1){paths[rid]=out.map(p=>[+p[0].toFixed(6),+p[1].toFixed(6)]);stopAt[rid]=at}
+  }
+  return {paths,stopAt};
+}
+const cums={};
+function cum(rid){if(cums[rid])return cums[rid];const p=geo.paths[rid];const c=[0];for(let i=1;i<p.length;i++)c.push(c[i-1]+dm(p[i-1],p[i]));return cums[rid]=c}
+const brg=(a,b)=>(Math.atan2((b[1]-a[1])*82,(b[0]-a[0])*111)*180/Math.PI+360)%360;
+// where along its route a bus is: nearest path point whose direction matches the bus heading
+function locate(rid,ll,crs){
+  const p=geo.paths[rid];if(!p)return null;let best=null;
+  for(let i=0;i+1<p.length;i++){const d=dm(p[i],ll);if(d>350)continue;
+    let pen=0;if(!isNaN(crs)){const df=Math.abs(((brg(p[i],p[i+1])-crs)%360+540)%360-180);if(df>100)pen=150}
+    if(!best||d+pen<best.s)best={i,d,s:d+pen}}
+  return best}
+// metres the bus still has to drive to the stop, or null if unknown; Infinity if it isn't on the route
+function along(rid,stop,b){
+  const p=geo.paths[rid],at=(geo.stopAt||{})[rid];if(!p||!at||!(stop in at))return null;
+  const ll=[+b.latitude,+b.longitude];if(isNaN(ll[0]))return null;
+  const L=locate(rid,ll,+b.calculatedCourse);if(!L)return Infinity;
+  const c=cum(rid),tot=c[c.length-1];return ((c[at[stop]]-c[L.i])%tot+tot)%tot}
+async function loadStops(){
+  try{const d=await post('?getStops=2');
+    const names={},coords={},routes={};
+    for(const s of Object.values(d.stops||{})){names[String(s.id)]=String(s.name);coords[String(s.id)]=[+s.latitude,+s.longitude]}
+    for(const [id,v] of Object.entries(d.routes||{}))routes[id]={name:String(v[0]),color:hex(v[1])};
+    geo={names,coords,routes,paths:{}};Object.assign(geo,buildPaths(d));
+    try{localStorage.setItem(CK,JSON.stringify(geo))}catch(e){}
+    drawnRoutes='';tabs();
+  }catch(e){}
+}
+function initMap(){
+  if(map||!window.L)return;
+  map=L.map('map',{zoomControl:false,maxZoom:16,zoomSnap:0.25}).setView(geo.coords[cur]||[42.366,-71.075],15);
+  L.control.zoom({position:'bottomright'}).addTo(map);
+  const E='https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_';
+  L.tileLayer(E+'Base/MapServer/tile/{z}/{y}/{x}',{maxZoom:16,attribution:'Esri, HERE, Garmin, &copy; OpenStreetMap'}).addTo(map);
+  L.tileLayer(E+'Reference/MapServer/tile/{z}/{y}/{x}',{maxZoom:16}).addTo(map);
+  routeLay=L.layerGroup().addTo(map);lineLay=L.layerGroup().addTo(map);stopLay=L.layerGroup().addTo(map);busLay=L.layerGroup().addTo(map);
+  map.on('zoomstart',()=>$('map').classList.remove('glide'));map.on('zoomend',declutter);
+}
+function drawRoutes(rids){
+  const key=[...rids].sort().join()+'|'+cur;
+  if(key===drawnRoutes)return;drawnRoutes=key;
+  routeLay.clearLayers();stopLay.clearLayers();
+  const c=geo.coords[cur];
+  if(c)L.circleMarker(c,{radius:9,color:'#17181b',weight:3,fillColor:'#ffd400',fillOpacity:1}).bindTooltip(label(cur),{permanent:true,direction:'top',offset:[0,-8]}).addTo(stopLay);
+}
+// buses close together on screen: stack their labels instead of drawing them on top of each other
+let order=[];
+function declutter(){
+  if(!map)return;const boxes=[];
+  order.forEach((id,k)=>{const m=marks[id],el=m&&m.getElement();if(!el)return;
+    const lab=el.querySelector('.lab');if(!lab)return;
+    const pt=map.latLngToContainerPoint(m.getLatLng()),w=lab.offsetWidth||90,h=27;
+    let dy=-13;
+    const hit=y=>boxes.some(B=>pt.x+19<B.x+B.w&&pt.x+19+w>B.x&&pt.y+y<B.y+h&&pt.y+y+h>B.y);
+    for(let t=0;t<8&&hit(dy);t++)dy+=h;
+    lab.style.top=dy+'px';boxes.push({x:pt.x+19,y:pt.y+dy,w});
+    boxes.push({x:pt.x-16,y:pt.y-16,w:32});
+    el.style.zIndex=String(1000-k)})}
+// ---- One line per bus: from where it is now, along its route, to the chosen stop ----
+const RC={};
+function rcum(rid){if(RC[rid])return RC[rid];const P=RP[rid].p,c=[0];for(let i=1;i<P.length;i++)c.push(c[i-1]+dm(P[i-1],P[i]));return RC[rid]=c}
+// where a bus is on its route shape: near the GPS fix, heading the same way, and (when we saw it
+// before) a little ahead of where it was, so overlapping streets can't swap it to the other side
+const lastIdx={};
+function locate(rid,b){
+  const R=RP[rid];if(!R)return null;const P=R.p,ll=[+b.latitude,+b.longitude],crs=+b.calculatedCourse;if(isNaN(ll[0]))return null;
+  const c=rcum(rid),tot=c[c.length-1],prev=lastIdx[rid+'|'+b.busId];let best=null;
+  for(let i=0;i+1<P.length;i++){const d=dm(P[i],ll);if(d>150)continue;
+    let sc=d/40;
+    if(!isNaN(crs)&&+b.speed!==0){const df=Math.abs(((brg(P[i],P[i+1])-crs)%360+540)%360-180);if(df>100)sc+=2}
+    if(prev&&Date.now()-prev.at<3e5){const fw=((c[i]-c[prev.i])%tot+tot)%tot;if(fw>1500&&fw<tot-150)sc+=3}
+    if(!best||sc<best.sc)best={i,sc}}
+  if(!best)return null;lastIdx[rid+'|'+b.busId]={i:best.i,at:Date.now()};return best.i}
+// the bus's way from where it is to a stop: points, and metres to drive
+function busPath(rid,stop,b){
+  const R=RP[rid];if(!R||!(stop in R.at)||!b)return null;const i=locate(rid,b);if(i==null)return null;
+  const P=R.p,c=rcum(rid),tot=c[c.length-1],si=R.at[stop];
+  const rest=si>i?P.slice(i+1,si+1):P.slice(i+1).concat(P.slice(0,si+1));
+  return {pts:[[+b.latitude,+b.longitude],...rest],len:((c[si]-c[i])%tot+tot)%tot,i,si};
+}
+// ---- How the numbers are worked out ----
+// Each bus is placed on our route shape (GPS fix + heading + where it was last time), which gives the
+// metres it still has to drive to the stop. Every minute an ETA snapshot of all stops calibrates
+// metres-per-minute (median over all buses) and records when Passio expects each bus at each stop.
+// Passio's own ETA is shown when it agrees with distance / speed; when it can't be right (a bus that
+// just finished the loop shown as "6 min" to a stop most of a lap away, or "1 min" to North Station
+// from Cambridgeport) the distance-based value is used. An ETA is never earlier than the bus's ETA at
+// the stops in front of it, North Station layovers ("dwell N min") are added, and a single jump of
+// more than 2.5 min is held until the next update confirms it.
+const DEST={'181456':'170099','170099':'170086'};
+const DLAB={'170099':'North Station','170086':'Binney/Second'};
+let cal={};try{cal=JSON.parse(localStorage.getItem('ezr-cal2'))||{}}catch(e){}
+let calAt=0,rowsNow=[];
+const int=v=>{const n=parseInt(v,10);return isNaN(n)?null:n};
+async function calibrate(rid){
+  const R=RP[rid];if(!R)return;
+  const d=await getJSON(`${API}?eta=3&deviceId=0&stopIds=${Object.keys(R.at).map(encodeURIComponent).join(',')}&userId=${SYS}`,{},15000);
+  const pos={};for(const b of lastBuses)pos[b.busId]=b;
+  const now=Date.now(),r=[],sn={};
+  for(const [sid,l] of Object.entries(d.ETAs||{}))for(const e of l||[]){
+    if(String(e.routeId)!==rid||int(e.routePointPosition)<0)continue;
+    const n=e.eta==='arrived'?0:int(e.etaR);if(n==null)continue;
+    (sn[e.busId]=sn[e.busId]||{})[sid]=now+n*6e4;          // when Passio expects this bus at this stop
+    const bp=busPath(rid,sid,pos[e.busId]);if(bp&&n>=2&&n<=20&&bp.len>300)r.push(bp.len/n)}
+  snap[rid]=sn;
+  if(r.length>=5){r.sort((a,b)=>a-b);cal[rid]={mpm:Math.min(700,Math.max(150,r[r.length>>1]))};try{localStorage.setItem('ezr-cal2',JSON.stringify(cal))}catch(e){}}
+}
+let snap={};
+// minutes Passio reports, our expected minutes, and which one to trust
+// dwell: Passio notes "dwell N min" on a bus laying over at the end of the loop (North Station)
+let dwell={};
+const dwellOf=e=>{const m=/dwell\s+(\d+)\s*min/i.exec([].concat(e.error||[]).join(' '));return m?+m[1]:null};
+// metres from a bus to the nearest point of its route shape (Infinity if unknown)
+function offRoute(rid,b){const R=RP[rid],ll=[+b.latitude,+b.longitude];if(!R||isNaN(ll[0]))return Infinity;let m=1e9;for(const q of R.p){const d=dm(q,ll);if(d<m)m=d}return m}
+function judge(e,b){
+  const rid=String(e.routeId),sid=e.theStop&&String(e.theStop.stopId),mpm=(cal[rid]||{}).mpm||300;
+  let n=e.eta==='arrived'?0:int(e.etaR);
+  if(int(e.routePointPosition)<0&&(!b||offRoute(rid,b)>300))return null;  // parked at the garage or deadheading
+  const bp=busPath(rid,sid,b),dw=dwell[e.busId],here=dwellOf(e)!=null;
+  let exp=null;
+  if(bp){exp=bp.len/mpm+(dw&&!here&&bp.len>400?dw.n:0);if(n!=null&&n<=1&&bp.len<250)exp=0}
+  let t,est=false;
+  if(exp!=null&&(n==null||n<exp*.6-1||n>exp*2+5)){t=Date.now()+exp*6e4;est=true}
+  else if(n==null)return null;
+  else{const ts=+e.arrivalTimestamp*1000;t=ts&&Math.abs(ts-(Date.now()+n*6e4))<9e4?ts:Date.now()+n*6e4}
+  // it can't get here before it gets to the stops in front of this one
+  const S=snap[rid]&&snap[rid][e.busId],R=RP[rid];
+  if(S&&bp){const c=rcum(rid),tot=c[c.length-1];let lb=0;
+    for(const [s2,ts] of Object.entries(S)){if(s2===sid||!(s2 in R.at))continue;const a=((c[R.at[s2]]-c[bp.i])%tot+tot)%tot;
+      if(a>150&&a<bp.len-150)lb=Math.max(lb,ts)}
+    if(lb&&t<lb+3e4){t=lb+3e4;est=true}}
+  return {t:steady(e.busId+'|'+sid,t,est),est,pth:bp&&bp.pts};
+}
+// a single jump of more than 2.5 min is held back until the next update confirms it
+const hist=new Map();
+function steady(k,o,soft){const h=hist.get(k),now=Date.now();
+  if(h&&soft&&now-h.at<=12e4&&Math.abs(o-h.t)<=15e4)o=h.t*.6+o*.4;   // our own estimates: smooth small wobbles
+  if(!h||now-h.at>12e4||Math.abs(o-h.t)<=15e4||(h.pend&&Math.abs(o-h.pend)<=9e4)){hist.set(k,{t:o,at:now});return o}
+  h.pend=o;h.at=now;return h.t}
+const minsTo=t=>Math.max(0,Math.round((t-Date.now())/6e4));
+const minTxt=r=>{const m=minsTo(r.dep||r.t);return m===0?'Now':''+m};
+function gpsAge(b){const m=/(\d+):(\d+)\s*(AM|PM)/i.exec(b.createdTime||'');if(!m)return 0;
+  let h=+m[1]%12;if(/pm/i.test(m[3]))h+=12;
+  const p=new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',hour:'numeric',minute:'numeric',hour12:false}).formatToParts(new Date());
+  const now=(+p.find(x=>x.type==='hour').value%24)*60+ +p.find(x=>x.type==='minute').value;
+  return ((now-(h*60+ +m[2]))%1440+1440)%1440}
+const seen=new Map(),colOf={},depMem={};
+function draw(E,buses){
+  initMap();
+  const pos={};for(const b of buses)pos[b.busId]=b;
+  dwell={};for(const l of Object.values(E))for(const e of l||[]){const n=dwellOf(e);if(n!=null)dwell[e.busId]={n,stop:e.theStop&&e.theStop.stopId}}
+  const rows=(E[cur]||[]).filter(e=>!e.OOS).map(e=>{
+    const j=judge(e,pos[e.busId]);if(!j)return null;
+    // laying over here: when it actually leaves (Passio only sometimes says "dwell N min", so remember it)
+    const dw=dwellOf(e),dk=e.busId+'|'+cur;
+    if(dw)depMem[dk]=steady(dk+'|dep',Math.max(j.t,Date.now())+dw*6e4);
+    else if(!(depMem[dk]>Date.now()&&(e.eta==='arrived'||minsTo(j.t)===0)))delete depMem[dk];
+    if(depMem[dk])j.dep=depMem[dk];
+    const b=pos[e.busId]||{},cap=+b.totalCap,p=+b.paxLoad,rid=String(e.routeId);
+    const age=gpsAge(b);
+    return {e,b,...j,age,pax:b.paxLoad!=null&&!isNaN(p)?String(p):'',col:hex((geo.routes[rid]||{}).color||b.color)}})
+    .filter(Boolean);
+  // a bus missing from one response (network or tracker hiccup) stays for up to 45 s instead of blinking out
+  const now=Date.now(),fresh=new Set(rows.map(r=>String(r.e.busId)));
+  for(const [id,v] of seen)if(!fresh.has(id)){
+    if(now-v.at<45e3&&(v.r.dep||v.r.t)>now-3e4){const r={...v.r};if(pos[r.e.busId]){r.b=pos[r.e.busId];const bp=busPath(String(r.e.routeId),cur,r.b);if(bp)r.pth=bp.pts}rows.push(r)}else seen.delete(id)}
+  for(const r of rows)if(fresh.has(String(r.e.busId)))seen.set(String(r.e.busId),{r,at:now});
+  rows.sort((a,b)=>(a.dep||a.t)-(b.dep||b.t));rows.splice(3);   // Passio lists 3 buses per stop
+  // each bus keeps its colour while it is on screen
+  const used=new Set();for(const r of rows){const k=String(r.e.busId);if(colOf[k]&&!used.has(colOf[k]))used.add(colOf[k]);else delete colOf[k]}
+  for(const r of rows){const k=String(r.e.busId);if(!colOf[k]){colOf[k]=PAL.find(c=>!used.has(c))||PAL[0];used.add(colOf[k])}r.col=colOf[k]}
+  rowsNow=rows;render();
+}
+// focus: null = the next bus (default), a bus id = that bus, 'all' = every bus equally
+let focus=null,fitKey='';
+function toggle(id){const f=fid();focus=focus==='all'?id:(id===f?'all':id);render()}
+function fid(){if(focus==='all')return null;const ids=rowsNow.map(r=>String(r.e.busId));return ids.includes(focus)?focus:(ids[0]||null)}
+function render(){
+  const rows=rowsNow,f=fid(),all=focus==='all',on=r=>all||String(r.e.busId)===f;
+  $('list').innerHTML=rows.length?rows.map((r,i)=>`<button type="button" class="row${on(r)?' on':' dim'}" data-bus="${esc(r.e.busId)}" style="--c:${r.col}" aria-pressed="${on(r)}"><span class="min" data-i="${i}"></span><span class="pax"><b>${esc(r.pax||'–')}</b> <span class="bus">aboard</span></span>${r.age>=2?`<span class="bus">GPS ${r.age} min old</span>`:''}</button>`).join(''):'<div class="empty">No shuttles coming to this stop right now.</div>';
+  if(!map){paint();return}
+  drawRoutes(new Set());
+  lineLay.clearLayers();
+  const lpts=[];
+  rows.filter(r=>!on(r)).concat(rows.filter(on).reverse()).forEach(r=>{const pth=r.pth;if(!pth||pth.length<2)return;
+    if(on(r)){lpts.push(...pth);L.polyline(pth,{color:'#fff',weight:8,opacity:.9,interactive:false,lineJoin:'round',lineCap:'round'}).addTo(lineLay);
+      L.polyline(pth,{color:r.col,weight:4.5,opacity:.95,interactive:false,lineJoin:'round',lineCap:'round'}).addTo(lineLay)}
+    else L.polyline(pth,{color:r.col,weight:3,opacity:.28,interactive:false,lineJoin:'round',lineCap:'round'}).addTo(lineLay)});
+  $('map').classList.add('glide');setTimeout(()=>$('map').classList.remove('glide'),1300);
+  const seen=new Set(),c=geo.coords[cur],pts=c?[c]:[];
+  rows.forEach((r,i)=>{const b=r.b,ll=[+b.latitude,+b.longitude];if(isNaN(ll[0]))return;if(on(r))pts.push(ll);
+    const id=String(r.e.busId);seen.add(id);
+    // arrow follows the route towards the stop; GPS heading only if the bus couldn't be placed on the route
+    const pth=r.pth,ang=pth&&pth.length>1?brg(pth[0],pth[Math.min(3,pth.length-1)]):+b.calculatedCourse;
+    const hd=isNaN(ang)?'':`<span class="hd" style="transform:rotate(${Math.round(ang)}deg)">${ARW}</span>`;
+    const html=`<div class="bw${on(r)?'':' dim'}${r.age>=3?' old':''}" style="--c:${r.col}">${hd}<span class="dotb">${BUS}</span><span class="lab"><b data-i="${i}"></b>${r.pax?`<small> · ${esc(r.pax)} aboard</small>`:''}</span></div>`;
+    const ex=marks[id];
+    if(ex){ex.setLatLng(ll);ex.setZIndexOffset(on(r)?1000:0);const el=ex.getElement();if(el&&el.dataset.h!==html){el.innerHTML=html;el.dataset.h=html}}
+    else{const mk=L.marker(ll,{icon:L.divIcon({className:'bm',iconSize:[0,0],html}),zIndexOffset:on(r)?1000:0,keyboard:false}).addTo(busLay);mk.on('click',()=>toggle(id));const el=mk.getElement();if(el)el.dataset.h=html;marks[id]=mk}});
+  for(const id of Object.keys(marks))if(!seen.has(id)){busLay.removeLayer(marks[id]);delete marks[id]}
+  order=rows.filter(on).map(r=>String(r.e.busId)).filter(id=>marks[id]);
+  const key=cur+'|'+(all?'all':f);
+  if(key!==fitKey||fitFor!==cur){fitKey=key;fitFor=cur;map.once('moveend',declutter);const B=pts.concat(lpts);
+    if(B.length>1)map.fitBounds(B,{paddingTopLeft:[30,50],paddingBottomRight:[110,30],maxZoom:16});else if(c)map.setView(c,16)}
+  paint();declutter();
+}
+// countdowns tick every second between refreshes
+function paint(){
+  for(const el of document.querySelectorAll('#list .min[data-i]')){const r=rowsNow[+el.dataset.i];if(!r)continue;const t=minTxt(r);
+    const h=`${esc(t)}${/\d$/.test(t)?'<small>min</small>':''}`;if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;el.classList.toggle('now',t==='Now')}}
+  for(const el of document.querySelectorAll('#map .lab b[data-i]')){const r=rowsNow[+el.dataset.i];if(!r)continue;const t=minTxt(r),s=/\d$/.test(t)?t+' min':t;if(el.textContent!==s)el.textContent=s}
+}
+let lastBuses=[],lastBusesAt=0,fails=0;
+async function load(){
+  clearTimeout(timer);
+  if(document.hidden)return;
+  let wait=15000;
+  try{
+    const ids=[cur,DEST[cur]].filter(Boolean);
+    const [d,b]=await Promise.all([getJSON(`${API}?eta=3&deviceId=0&stopIds=${ids.map(encodeURIComponent).join(',')}&userId=${SYS}`),post('?getBuses=2').catch(()=>null)]);
+    let buses=lastBuses;
+    if(b&&b.buses){buses=[];for(const l of Object.values(b.buses))for(const x of l||[])if(!x.outOfService)buses.push(x);lastBuses=buses;lastBusesAt=Date.now()}
+    else if(Date.now()-lastBusesAt>12e4)buses=[];
+    const E=d.ETAs||{};
+    if(Date.now()-calAt>6e4){calAt=Date.now();const rids=new Set((E[cur]||[]).map(e=>String(e.routeId)));
+      const pr=Promise.all([...rids].map(r=>calibrate(r).catch(()=>{})));if([...rids].some(r=>!cal[r]))await pr}
+    draw(E,buses);last=Date.now();fails=0;$('err').textContent='';
+  }catch(e){
+    // keep showing what we have; retry sooner, backing off
+    fails++;wait=[4000,8000,15000][Math.min(fails-1,2)];
+    if(!last||Date.now()-last>9e4)$('err').textContent='No connection to the live tracker. Retrying…';
+  }
+  tick();timer=setTimeout(load,wait);
+}
+function tick(){if(!last)return;const s=Math.round((Date.now()-last)/1000);$('st').textContent=fails?'Reconnecting…':s<5?'Live':`${s}s ago`;$('dot').className=fails||s>45?'dot stale':'dot';paint()}
+setInterval(tick,1000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)load()});
+window.addEventListener('online',()=>load());
+tabs();
+const fresh=loadStops();
+if(Object.keys(geo.paths).length)load();else fresh.then(load);
+}
+</script>
+</body>
+</html>
