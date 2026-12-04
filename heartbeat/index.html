@@ -120,7 +120,7 @@ details li{margin:4px 0}
     <label class="sw"><input type="checkbox" id="autoRec" checked> 稳定时自动录音</label>
     <span class="small" id="recState"></span>
   </div>
-  <div class="small" style="margin-top:4px">心率稳定显示时，自动把那一段（滤波后的声音）存成片段，每段最长 20 秒，可以回来播放或下载。</div>
+  <div class="small" style="margin-top:4px">心率稳定显示时，自动把那一段（滤波后的声音）存成片段，每段最长 20 秒，可以回来播放或下载。手机喇叭放不出心跳那么低的声音，播放时加了泛音让它听得见；戴耳机听更清楚。正在监听时 iPhone 会把声音压得很小，先点“停止”再播放。</div>
   <ul class="clips" id="clips"></ul>
   <div class="row" style="margin-top:6px;justify-content:space-between">
     <span class="small" id="clipSum"></span>
@@ -425,6 +425,29 @@ async function saveClip(c) {
   renderClips();
 }
 
+// Phone speakers barely reproduce 20–150 Hz, so playback adds harmonics of each beat
+// (200–1200 Hz) on top of the original, which keeps the rhythm and makes it audible.
+function biquad(x, fs, f0, type) {
+  const w = 2 * Math.PI * f0 / fs, cs = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2);
+  let b0, b1, b2; const a0 = 1 + al, a1 = -2 * cs, a2 = 1 - al;
+  if (type === "hp") { b0 = (1 + cs) / 2; b1 = -(1 + cs); b2 = b0; } else { b0 = (1 - cs) / 2; b1 = 1 - cs; b2 = b0; }
+  const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const v = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
+  return y;
+}
+function audible(c) {
+  const src = new Int16Array(c.pcm), FS = 16000, n = Math.floor(src.length * FS / c.rate), x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = i * c.rate / FS, k = Math.floor(p), f = p - k; x[i] = ((src[k] || 0) * (1 - f) + (src[k + 1] || 0) * f) / 32768; }
+  let h = new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = Math.sign(x[i]) * Math.pow(Math.abs(x[i]), 0.35);
+  h = biquad(biquad(biquad(h, FS, 180, "hp"), FS, 180, "hp"), FS, 1200, "lp");
+  let ph = 1e-9; for (let i = 0; i < n; i++) ph = Math.max(ph, Math.abs(h[i]));
+  const y = new Float32Array(n), K = Math.tanh(2.5); let py = 1e-9;
+  for (let i = 0; i < n; i++) { y[i] = Math.tanh(2.5 * (0.8 * h[i] / ph + 0.4 * x[i])) / K; py = Math.max(py, Math.abs(y[i])); }
+  const pcm = new Int16Array(n);
+  for (let i = 0; i < n; i++) pcm[i] = Math.round(y[i] / py * 0.97 * 32767);
+  return { rate: FS, pcm: pcm.buffer };
+}
 function wav(c) {
   const pcm = new Int16Array(c.pcm), n = pcm.length, b = new DataView(new ArrayBuffer(44 + 2 * n));
   const w = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
@@ -455,13 +478,13 @@ async function renderClips() {
     play.onclick = () => {
       const again = playingId === c.id; stopPlay();
       if (!again) {
-        player = new Audio(URL.createObjectURL(wav(c))); playingId = c.id;
+        player = new Audio(URL.createObjectURL(wav(audible(c)))); player.volume = 1; playingId = c.id;
         player.onended = () => { stopPlay(); renderClips(); };
         player.play().catch(e => { stopPlay(); $("recState").textContent = "无法播放：" + (e.message || e); renderClips(); });
       }
       renderClips();
     };
-    dl.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(wav(c)); a.download = `心跳-${fileStamp(c.t)}-${Math.round(c.bpm)}bpm.wav`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    dl.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(wav(audible(c))); a.download = `心跳-${fileStamp(c.t)}-${Math.round(c.bpm)}bpm.wav`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     del.onclick = async () => { if (playingId === c.id) stopPlay(); await tx("readwrite", s => s.delete(c.id)); renderClips(); };
     li.append(play, dl, del); ul.appendChild(li);
   }
