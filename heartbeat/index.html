@@ -120,7 +120,14 @@ details li{margin:4px 0}
     <label class="sw"><input type="checkbox" id="autoRec" checked> 稳定时自动录音</label>
     <span class="small" id="recState"></span>
   </div>
-  <div class="small" style="margin-top:4px">心率稳定显示时，自动把那一段（滤波后的声音）存成片段，每段最长 20 秒，可以回来播放或下载。手机喇叭放不出心跳那么低的声音，播放时加了泛音让它听得见；戴耳机听更清楚。正在监听时 iPhone 会把声音压得很小，先点“停止”再播放。</div>
+  <div class="small" style="margin-top:4px">心率稳定显示时，自动把那一段（滤波后的声音）存成片段，每段最长 20 秒，可以回来播放或下载。“清晰心音”按录到的每一下心跳的时间，用干净的心音放出来，没有杂音；“原声”是真实录音，只保留心跳那一小段、把中间的杂音去掉。正在监听时 iPhone 会把声音压得很小，先点“停止”再播放。</div>
+  <div class="row" style="margin-top:8px">
+    <span class="small">播放：</span>
+    <div class="seg" role="group" aria-label="播放方式">
+      <button id="pClean" aria-pressed="true">清晰心音</button>
+      <button id="pOrig" aria-pressed="false">原声（降噪）</button>
+    </div>
+  </div>
   <ul class="clips" id="clips"></ul>
   <div class="row" style="margin-top:6px;justify-content:space-between">
     <span class="small" id="clipSum"></span>
@@ -425,8 +432,11 @@ async function saveClip(c) {
   renderClips();
 }
 
-// Phone speakers barely reproduce 20–150 Hz, so playback adds harmonics of each beat
-// (200–1200 Hz) on top of the original, which keeps the rhythm and makes it audible.
+// Playback. Phone speakers barely reproduce 20–150 Hz and the raw clip carries noise, so
+// beats are located in the clip (timing comes from the real recording), then either
+//  "clean": a synthesized lub-dub is placed on each beat, or
+//  "orig":  the recording is gated to the beats (silence between them) and given audible harmonics.
+const PLAY_FS = 16000;
 function biquad(x, fs, f0, type) {
   const w = 2 * Math.PI * f0 / fs, cs = Math.cos(w), al = Math.sin(w) / (2 * Math.SQRT1_2);
   let b0, b1, b2; const a0 = 1 + al, a1 = -2 * cs, a2 = 1 - al;
@@ -435,19 +445,85 @@ function biquad(x, fs, f0, type) {
   for (let i = 0; i < x.length; i++) { const v = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0; x2 = x1; x1 = x[i]; y2 = y1; y1 = v; y[i] = v; }
   return y;
 }
-function audible(c) {
-  const src = new Int16Array(c.pcm), FS = 16000, n = Math.floor(src.length * FS / c.rate), x = new Float32Array(n);
-  for (let i = 0; i < n; i++) { const p = i * c.rate / FS, k = Math.floor(p), f = p - k; x[i] = ((src[k] || 0) * (1 - f) + (src[k + 1] || 0) * f) / 32768; }
-  let h = new Float32Array(n);
-  for (let i = 0; i < n; i++) h[i] = Math.sign(x[i]) * Math.pow(Math.abs(x[i]), 0.35);
-  h = biquad(biquad(biquad(h, FS, 180, "hp"), FS, 180, "hp"), FS, 1200, "lp");
-  let ph = 1e-9; for (let i = 0; i < n; i++) ph = Math.max(ph, Math.abs(h[i]));
-  const y = new Float32Array(n), K = Math.tanh(2.5); let py = 1e-9;
-  for (let i = 0; i < n; i++) { y[i] = Math.tanh(2.5 * (0.8 * h[i] / ph + 0.4 * x[i])) / K; py = Math.max(py, Math.abs(y[i])); }
-  const pcm = new Int16Array(n);
-  for (let i = 0; i < n; i++) pcm[i] = Math.round(y[i] / py * 0.97 * 32767);
+function clipFloat(c) { const s = new Int16Array(c.pcm), x = new Float32Array(s.length); for (let i = 0; i < s.length; i++) x[i] = s[i] / 32768; return x; }
+
+// beat times (s) and strengths (0.6–1) in a clip, using its known rate
+function findBeats(c) {
+  const x = clipFloat(c), r = c.rate, B = Math.round(r * 0.01), nb = Math.floor(x.length / B);
+  const e = new Float32Array(nb);
+  for (let j = 0; j < nb; j++) { let s = 0; for (let i = j * B; i < (j + 1) * B; i++) s += x[i] * x[i]; e[j] = Math.sqrt(s / B); }
+  const sm = new Float32Array(nb);
+  for (let j = 0; j < nb; j++) { let s = 0, n = 0; for (let k = -2; k <= 2; k++) if (e[j + k] !== undefined) { s += e[j + k]; n++; } sm[j] = s / n; }
+  const T = 60 / c.bpm / 0.01;                                   // period in 10 ms bins
+  const cand = [];
+  for (let j = 1; j < nb - 1; j++) if (sm[j] >= sm[j - 1] && sm[j] > sm[j + 1]) cand.push(j);
+  cand.sort((a, b) => sm[b] - sm[a]);
+  let acc = [];
+  for (const j of cand) if (acc.every(k => Math.abs(k - j) > 0.62 * T)) acc.push(j);
+  const hs = acc.map(j => sm[j]).sort((a, b) => b - a), ref = hs[Math.floor(hs.length * 0.25)] || 1e-9;
+  acc = acc.filter(j => sm[j] > 0.35 * ref).sort((a, b) => a - b);
+  if (acc.length < 2) { acc = []; for (let j = T / 2; j < nb; j += T) acc.push(Math.round(j)); }
+  // fill gaps and extend to the edges at the known period, so the rhythm stays regular
+  const out = [];
+  for (let i = 0; i < acc.length; i++) {
+    out.push(acc[i]);
+    if (i + 1 < acc.length) { const g = acc[i + 1] - acc[i], m = Math.round(g / T); for (let k = 1; k < m; k++) out.push(Math.round(acc[i] + g * k / m)); }
+  }
+  for (let j = out[0] - T; j > T * 0.2; j -= T) out.unshift(Math.round(j));
+  for (let j = out[out.length - 1] + T; j < nb - T * 0.4; j += T) out.push(Math.round(j));
+  const top = ref || 1e-9;
+  return out.map(j => ({ t: j * 0.01, a: Math.max(0.6, Math.min(1, sm[j] / top)) }));
+}
+
+function thump(y, t0, f0, f1, dur, amp) {
+  const FS = PLAY_FS, i0 = Math.round(t0 * FS), n = Math.round(dur * FS); let ph = 0;
+  for (let i = 0; i < n && i0 + i < y.length; i++) {
+    if (i0 + i < 0) continue;
+    const tt = i / FS, f = f1 + (f0 - f1) * Math.exp(-tt / (dur / 3));
+    ph += 2 * Math.PI * f / FS;
+    const env = (1 - Math.exp(-tt / 0.004)) * Math.exp(-tt / (dur / 3.5));
+    y[i0 + i] += amp * env * (Math.sin(ph) + 0.6 * Math.sin(2 * ph) + 0.32 * Math.sin(3 * ph) + 0.14 * Math.sin(4 * ph));
+  }
+}
+function finish(y) {
+  // short soft room echo for warmth, then normalise
+  const FS = PLAY_FS, z = new Float32Array(y.length);
+  for (let i = 0; i < y.length; i++) z[i] = y[i] + 0.22 * (y[i - Math.round(0.031 * FS)] || 0) + 0.1 * (y[i - Math.round(0.073 * FS)] || 0);
+  let pk = 1e-9; for (const v of z) pk = Math.max(pk, Math.abs(v));
+  const pcm = new Int16Array(z.length); for (let i = 0; i < z.length; i++) pcm[i] = Math.round(z[i] / pk * 0.95 * 32767);
   return { rate: FS, pcm: pcm.buffer };
 }
+function renderClean(c) {
+  const dur = new Int16Array(c.pcm).length / c.rate, y = new Float32Array(Math.ceil(dur * PLAY_FS)), T = 60 / c.bpm;
+  const s2 = Math.max(0.12, Math.min(0.32, 0.36 * T)), fetal = c.bpm >= 110;
+  for (const b of findBeats(c)) {
+    thump(y, b.t - 0.02, fetal ? 260 : 220, fetal ? 150 : 125, fetal ? 0.085 : 0.11, b.a);
+    thump(y, b.t - 0.02 + s2, fetal ? 310 : 265, fetal ? 180 : 150, fetal ? 0.06 : 0.08, 0.55 * b.a);
+  }
+  return finish(y);
+}
+function renderOrig(c) {
+  const src = clipFloat(c), r = c.rate, FS = PLAY_FS, n = Math.floor(src.length * FS / r), T = 60 / c.bpm;
+  const x = new Float32Array(n);
+  for (let i = 0; i < n; i++) { const p = i * r / FS, k = Math.floor(p), f = p - k; x[i] = (src[k] || 0) * (1 - f) + (src[k + 1] || 0) * f; }
+  const g = new Float32Array(n).fill(0.04), open = Math.min(0.6 * T, 0.38), edge = 0.02;
+  for (const b of findBeats(c)) {
+    const a = Math.round((b.t - 0.05) * FS), z = Math.round((b.t + open) * FS), E = edge * FS;
+    for (let i = Math.max(0, a); i < Math.min(n, z); i++) {
+      const w = Math.min(1, (i - a) / E, (z - i) / E);
+      g[i] = Math.max(g[i], 0.04 + 0.96 * 0.5 * (1 - Math.cos(Math.PI * Math.max(0, w))));
+    }
+  }
+  let pk = 1e-9; for (let i = 0; i < n; i++) { x[i] *= g[i]; pk = Math.max(pk, Math.abs(x[i])); }
+  let h = new Float32Array(n);
+  for (let i = 0; i < n; i++) h[i] = Math.tanh(3 * x[i] / pk);
+  h = biquad(biquad(biquad(h, FS, 220, "hp"), FS, 220, "hp"), FS, 1000, "lp");
+  let ph = 1e-9; for (const v of h) ph = Math.max(ph, Math.abs(v));
+  const y = new Float32Array(n); for (let i = 0; i < n; i++) y[i] = 0.9 * h[i] / ph + 0.25 * x[i] / pk;
+  return finish(y);
+}
+let playMode = localStorage.getItem("hb-play") || "clean";
+const audible = c => playMode === "clean" ? renderClean(c) : renderOrig(c);
 function wav(c) {
   const pcm = new Int16Array(c.pcm), n = pcm.length, b = new DataView(new ArrayBuffer(44 + 2 * n));
   const w = (o, s) => { for (let i = 0; i < s.length; i++) b.setUint8(o + i, s.charCodeAt(i)); };
@@ -484,7 +560,7 @@ async function renderClips() {
       }
       renderClips();
     };
-    dl.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(wav(audible(c))); a.download = `心跳-${fileStamp(c.t)}-${Math.round(c.bpm)}bpm.wav`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
+    dl.onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(wav(audible(c))); a.download = `心跳-${fileStamp(c.t)}-${Math.round(c.bpm)}bpm-${playMode === "clean" ? "清晰" : "原声"}.wav`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); };
     del.onclick = async () => { if (playingId === c.id) stopPlay(); await tx("readwrite", s => s.delete(c.id)); renderClips(); };
     li.append(play, dl, del); ul.appendChild(li);
   }
@@ -496,6 +572,8 @@ $("clearClips").onclick = async () => {
   if ($("clearClips").dataset.sure !== "1") { $("clearClips").dataset.sure = "1"; $("clearClips").textContent = "再点一次确认删除"; setTimeout(() => { $("clearClips").dataset.sure = ""; $("clearClips").textContent = "全部删除"; }, 3000); return; }
   stopPlay(); await tx("readwrite", s => s.clear()); $("clearClips").dataset.sure = ""; $("clearClips").textContent = "全部删除"; renderClips();
 };
+const setPlay = m => { playMode = m; try { localStorage.setItem("hb-play", m); } catch (e) {} $("pClean").setAttribute("aria-pressed", m === "clean"); $("pOrig").setAttribute("aria-pressed", m === "orig"); stopPlay(); renderClips(); };
+$("pClean").onclick = () => setPlay("clean"); $("pOrig").onclick = () => setPlay("orig"); setPlay(playMode);
 $("autoRec").onchange = () => { if (!$("autoRec").checked) rec.finish(); };
 renderClips();
 
