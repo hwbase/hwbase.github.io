@@ -2,22 +2,24 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>hwbase</title>
 <style>
-  body { font-family: "Liberation Sans", Arial, sans-serif; max-width: 34rem; margin: 3rem auto; padding: 0 1.25rem; color: #222; line-height: 1.5; }
-  h1 { font-size: 1.4rem; margin-bottom: 1.5rem; }
-  a { color: #0b5cad; text-decoration: none; font-weight: 600; }
-  a:hover { text-decoration: underline; }
-  li { margin: .6rem 0; }
-  span { color: #666; }
+  html, body { margin: 0; background: #f4f2ee; }
+  body { font-family: "Liberation Sans", Arial, sans-serif; color: #222; }
+  main { display: grid; grid-template-columns: repeat(3, 1fr); gap: clamp(18px, 5vw, 48px);
+         max-width: 760px; margin: 0 auto; padding: clamp(28px, 9vh, 96px) clamp(20px, 6vw, 48px); }
+  a { display: flex; flex-direction: column; align-items: center; gap: 10px; text-decoration: none; color: inherit; }
+  img { width: 100%; aspect-ratio: 1; border-radius: 22%; display: block;
+        box-shadow: 0 6px 18px rgba(0,0,0,.12); transition: transform .15s; }
+  a:hover img, a:focus-visible img { transform: translateY(-3px) scale(1.03); }
+  span { font-size: clamp(13px, 2.6vw, 17px); font-weight: 600; }
 </style>
 </head>
 <body>
-<h1>hwbase</h1>
-<ul>
-  <li><a href="ezride/">EZRide arrivals</a> <span>— live shuttle times</span></li>
-  <li><a href="heartbeat/">Heartbeat listener</a> <span>— heart rate from the microphone</span></li>
-</ul>
+<main>
+  <a href="ezride/"><img src="ezride/icon-512.png" alt=""><span>EZRide</span></a>
+  <a href="heartbeat/"><img src="heartbeat/icon-512.png" alt=""><span>Heartbeat</span></a>
+</main>
 </body>
 </html>
